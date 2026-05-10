@@ -5,11 +5,15 @@ import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { StreamPanel, type PanelResult } from "@/components/StreamPanel";
 import type { ChatRequestBody } from "@/lib/llamaClient";
+import { computeDelta, type DeltaStats, type Snapshot } from "@/lib/prom";
 
 export type PairResult = {
   baseline: PanelResult;
   mtp: PanelResult;
+  /** Acceptance rate from llama-server draft counters, if exposed. */
   acceptRate: number | null;
+  /** Tokens accepted per llama_decode() call. > 1.0 ≒ MTP gain. */
+  tokensPerDecode: number | null;
   speedup: number | null;
   textsEqual: boolean;
 };
@@ -20,12 +24,37 @@ type Props = {
   onPairComplete?: (result: PairResult) => void;
 };
 
+async function fetchSnapshot(port: 8090 | 8091): Promise<Snapshot | null> {
+  try {
+    const res = await fetch(`/api/metrics?port=${port}`, { cache: "no-store" });
+    if (!res.ok) return null;
+    return (await res.json()) as Snapshot;
+  } catch {
+    return null;
+  }
+}
+
 export function CompareView({ request, requestId, onPairComplete }: Props) {
   const [baseline, setBaseline] = useState<PanelResult | null>(null);
   const [mtp, setMtp] = useState<PanelResult | null>(null);
-  const [acceptRate, setAcceptRate] = useState<number | null>(null);
+  const [delta, setDelta] = useState<DeltaStats | null>(null);
   const [showDiff, setShowDiff] = useState(false);
   const notifiedRef = useRef<number>(-1);
+  const beforeRef = useRef<Snapshot | null>(null);
+
+  // Snapshot MTP counters as close as possible to request start. CompareView
+  // is keyed by requestId in the parent, so this fires once per mount.
+  useEffect(() => {
+    if (!request) return;
+    let cancelled = false;
+    fetchSnapshot(8091).then((s) => {
+      if (!cancelled) beforeRef.current = s;
+    });
+    return () => {
+      cancelled = true;
+    };
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, []);
 
   useEffect(() => {
     if (!baseline || !mtp) return;
@@ -33,18 +62,13 @@ export function CompareView({ request, requestId, onPairComplete }: Props) {
     notifiedRef.current = requestId;
     let cancelled = false;
     (async () => {
-      let rate: number | null = null;
-      try {
-        const res = await fetch("/api/metrics?port=8091", { cache: "no-store" });
-        if (res.ok) {
-          const data = (await res.json()) as { acceptRate: number | null };
-          rate = data.acceptRate;
-        }
-      } catch {
-        rate = null;
-      }
+      const after = await fetchSnapshot(8091);
       if (cancelled) return;
-      setAcceptRate(rate);
+      const d =
+        beforeRef.current && after
+          ? computeDelta(beforeRef.current, after)
+          : null;
+      setDelta(d);
 
       const speedup =
         baseline.tokensPerSec > 0 && mtp.tokensPerSec > 0
@@ -55,7 +79,8 @@ export function CompareView({ request, requestId, onPairComplete }: Props) {
       onPairComplete?.({
         baseline,
         mtp,
-        acceptRate: rate,
+        acceptRate: d?.acceptRate ?? null,
+        tokensPerDecode: d?.tokensPerDecode ?? null,
         speedup,
         textsEqual,
       });
@@ -94,7 +119,8 @@ export function CompareView({ request, requestId, onPairComplete }: Props) {
           port={8091}
           label="MTP (with draft)"
           request={request}
-          acceptRate={acceptRate}
+          acceptRate={delta?.acceptRate ?? null}
+          tokensPerDecode={delta?.tokensPerDecode ?? null}
           onComplete={setMtp}
         />
       </div>
@@ -111,6 +137,20 @@ export function CompareView({ request, requestId, onPairComplete }: Props) {
             {speedup !== null ? `${speedup.toFixed(2)}×` : "—"}
           </div>
         </div>
+        {delta?.tokensPerDecode !== null &&
+          delta?.tokensPerDecode !== undefined && (
+            <div>
+              <div
+                className="text-muted-foreground text-xs"
+                title="MTP の効果指標: 1 回の llama_decode あたりの確定出力トークン数。> 1.0 で投機受理が効いている"
+              >
+                tok / decode (MTP)
+              </div>
+              <div className="text-2xl font-semibold tabular-nums">
+                {delta.tokensPerDecode.toFixed(2)}×
+              </div>
+            </div>
+          )}
         {textsEqual !== null && (
           <div className="flex items-center gap-2">
             <span className="text-muted-foreground text-xs">整合性:</span>

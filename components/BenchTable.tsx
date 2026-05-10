@@ -16,8 +16,10 @@ export type BenchRow = {
   mtpTokens: number;
   mtpTotalMs: number;
   acceptRate: number | null;
+  tokensPerDecode: number | null;
   speedup: number | null;
   textsEqual: boolean;
+  reps?: number;
 };
 
 type Props = {
@@ -46,8 +48,11 @@ export function BenchTable({ rows, onClear }: Props) {
       mtp_tokens: r.mtpTokens,
       mtp_total_ms: r.mtpTotalMs.toFixed(0),
       accept_rate: r.acceptRate !== null ? r.acceptRate.toFixed(4) : "",
+      tokens_per_decode:
+        r.tokensPerDecode !== null ? r.tokensPerDecode.toFixed(4) : "",
       speedup: r.speedup !== null ? r.speedup.toFixed(3) : "",
       texts_equal: r.textsEqual ? "true" : "false",
+      reps: r.reps ?? 1,
     }));
     downloadCSV(`mtp-bench-${Date.now()}.csv`, csvRows);
   };
@@ -77,9 +82,21 @@ export function BenchTable({ rows, onClear }: Props) {
                 <th className="px-2 py-2">B tok/s</th>
                 <th className="px-2 py-2">M TTFT</th>
                 <th className="px-2 py-2">M tok/s</th>
-                <th className="px-2 py-2">accept</th>
+                <th
+                  className="px-2 py-2"
+                  title="tokens accepted per llama_decode call (MTP の実効ゲイン)"
+                >
+                  tok/dec
+                </th>
+                <th
+                  className="px-2 py-2"
+                  title="legacy 投機受理率 (このビルドは未公開のため空)"
+                >
+                  accept
+                </th>
                 <th className="px-2 py-2">speedup</th>
                 <th className="px-2 py-2">一致</th>
+                <th className="px-2 py-2">N</th>
               </tr>
             </thead>
             <tbody className="font-mono">
@@ -97,14 +114,20 @@ export function BenchTable({ rows, onClear }: Props) {
                   </td>
                   <td className="px-2 py-2">{n(r.mtpTps, 1)}</td>
                   <td className="px-2 py-2">
-                    {r.acceptRate === null
+                    {r.tokensPerDecode == null
+                      ? "—"
+                      : `${r.tokensPerDecode.toFixed(2)}×`}
+                  </td>
+                  <td className="px-2 py-2">
+                    {r.acceptRate == null
                       ? "—"
                       : `${(r.acceptRate * 100).toFixed(1)}%`}
                   </td>
                   <td className="px-2 py-2">
-                    {r.speedup === null ? "—" : `${r.speedup.toFixed(2)}×`}
+                    {r.speedup == null ? "—" : `${r.speedup.toFixed(2)}×`}
                   </td>
                   <td className="px-2 py-2">{r.textsEqual ? "✓" : "×"}</td>
+                  <td className="px-2 py-2">{r.reps ?? 1}</td>
                 </tr>
               ))}
             </tbody>

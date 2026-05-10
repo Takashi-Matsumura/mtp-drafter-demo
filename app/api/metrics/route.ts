@@ -1,5 +1,5 @@
 import type { NextRequest } from "next/server";
-import { extractAcceptRate, parseProm } from "@/lib/prom";
+import { extractSnapshot, parseProm } from "@/lib/prom";
 
 const ALLOWED_PORTS = new Set(["8090", "8091"]);
 
@@ -25,8 +25,8 @@ export async function GET(req: NextRequest) {
     }
     const text = await res.text();
     const map = parseProm(text);
-    const stats = extractAcceptRate(map);
-    return Response.json(stats, { headers: { "Cache-Control": "no-store" } });
+    const snapshot = extractSnapshot(map);
+    return Response.json(snapshot, { headers: { "Cache-Control": "no-store" } });
   } catch (err) {
     return Response.json(
       {
