@@ -68,6 +68,9 @@ function statusLabel(status: HealthStatus): {
   return { label: "…", variant: "secondary" };
 }
 
+const OK_CLASS =
+  "bg-green-600 text-white hover:bg-green-600/90 dark:bg-green-500 dark:text-black";
+
 export function HealthBadges() {
   const { baseline, mtp } = useHealth();
   const b = statusLabel(baseline);
@@ -75,9 +78,13 @@ export function HealthBadges() {
   return (
     <div className="flex items-center gap-2 text-sm">
       <span className="text-muted-foreground">Baseline:8090</span>
-      <Badge variant={b.variant}>{b.label}</Badge>
+      <Badge variant={b.variant} className={baseline === "ok" ? OK_CLASS : undefined}>
+        {b.label}
+      </Badge>
       <span className="text-muted-foreground">MTP:8091</span>
-      <Badge variant={m.variant}>{m.label}</Badge>
+      <Badge variant={m.variant} className={mtp === "ok" ? OK_CLASS : undefined}>
+        {m.label}
+      </Badge>
     </div>
   );
 }

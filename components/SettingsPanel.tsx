@@ -13,6 +13,10 @@ export type Settings = {
   topP: number;
   topK: number;
   maxTokens: number;
+  /** When true, Bench forces temperature=0/top_p=1/top_k=1/fixed seed for exact text comparison. */
+  greedy: boolean;
+  /** Number of repetitions per bench prompt; median is reported. */
+  reps: number;
 };
 
 type Props = {
@@ -107,12 +111,44 @@ export function SettingsPanel({ value, onChange, onSend, onBench, busy }: Props)
           </div>
         </div>
 
+        <div className="flex flex-wrap items-center gap-4 border-t pt-3 text-xs">
+          <label className="flex items-center gap-2">
+            <input
+              type="checkbox"
+              checked={value.greedy}
+              onChange={(e) => set("greedy", e.target.checked)}
+              className="size-4"
+            />
+            <span title="Bench 実行時のみ temperature=0/top_p=1/top_k=1/seed 固定で投げて両側を厳密一致比較できるようにする">
+              整合性モード（greedy）
+            </span>
+          </label>
+          <label className="flex items-center gap-2">
+            <span title="各プロンプトを N 回回し、tok/s と speedup の中央値を採用">
+              反復回数 N
+            </span>
+            <input
+              type="number"
+              min={1}
+              max={20}
+              value={value.reps}
+              onChange={(e) => {
+                const v = Number(e.target.value);
+                if (Number.isFinite(v)) {
+                  set("reps", Math.max(1, Math.min(20, Math.round(v))));
+                }
+              }}
+              className="border-input bg-background w-16 rounded border px-2 py-1 text-xs"
+            />
+          </label>
+        </div>
+
         <div className="flex flex-wrap gap-2">
           <Button onClick={onSend} disabled={busy || !value.user.trim()}>
             Send
           </Button>
           <Button onClick={onBench} disabled={busy} variant="secondary">
-            Bench (5 本)
+            Bench (5 本 × {value.reps})
           </Button>
         </div>
       </CardContent>

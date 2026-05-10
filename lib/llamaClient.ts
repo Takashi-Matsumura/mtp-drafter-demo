@@ -9,11 +9,13 @@ export type ChatRequestBody = {
   top_p?: number;
   top_k?: number;
   max_tokens?: number;
+  seed?: number;
   stream?: boolean;
 };
 
 export type StreamProgress = {
   text: string;
+  reasoning: string;
   ttftMs: number | null;
   totalMs: number;
   completionTokens: number;
@@ -22,6 +24,7 @@ export type StreamProgress = {
 
 export type StreamResult = {
   text: string;
+  reasoning: string;
   ttftMs: number | null;
   totalMs: number;
   completionTokens: number;
@@ -38,7 +41,7 @@ export type StreamChatOptions = {
 
 type Delta = {
   choices?: Array<{
-    delta?: { content?: string };
+    delta?: { content?: string | null; reasoning_content?: string | null };
     finish_reason?: string | null;
   }>;
   usage?: { completion_tokens?: number };
@@ -50,6 +53,7 @@ export async function streamChat(opts: StreamChatOptions): Promise<StreamResult>
     typeof performance !== "undefined" ? performance.now() : Date.now();
   let ttftMs: number | null = null;
   let text = "";
+  let reasoning = "";
   let upstreamTokens: number | null = null;
   let chunkCount = 0;
 
@@ -79,7 +83,14 @@ export async function streamChat(opts: StreamChatOptions): Promise<StreamResult>
       ttftMs !== null ? Math.max((totalMs - ttftMs) / 1000, 0.001) : 0;
     const tokensPerSec =
       elapsedSecAfterFirst > 0 ? completionTokens / elapsedSecAfterFirst : 0;
-    onProgress?.({ text, ttftMs, totalMs, completionTokens, tokensPerSec });
+    onProgress?.({
+      text,
+      reasoning,
+      ttftMs,
+      totalMs,
+      completionTokens,
+      tokensPerSec,
+    });
   };
 
   while (true) {
@@ -105,8 +116,10 @@ export async function streamChat(opts: StreamChatOptions): Promise<StreamResult>
       } catch {
         continue;
       }
-      const delta = json.choices?.[0]?.delta?.content;
-      if (delta) {
+      const choiceDelta = json.choices?.[0]?.delta;
+      const contentDelta = choiceDelta?.content;
+      const reasoningDelta = choiceDelta?.reasoning_content;
+      if (contentDelta || reasoningDelta) {
         if (ttftMs === null) {
           const now =
             typeof performance !== "undefined"
@@ -115,7 +128,8 @@ export async function streamChat(opts: StreamChatOptions): Promise<StreamResult>
           ttftMs = now - startedAt;
           onFirstToken?.(ttftMs);
         }
-        text += delta;
+        if (contentDelta) text += contentDelta;
+        if (reasoningDelta) reasoning += reasoningDelta;
         chunkCount += 1;
       }
       if (json.usage?.completion_tokens !== undefined) {
@@ -135,5 +149,5 @@ export async function streamChat(opts: StreamChatOptions): Promise<StreamResult>
   const tokensPerSec =
     elapsedSecAfterFirst > 0 ? completionTokens / elapsedSecAfterFirst : 0;
 
-  return { text, ttftMs, totalMs, completionTokens, tokensPerSec };
+  return { text, reasoning, ttftMs, totalMs, completionTokens, tokensPerSec };
 }

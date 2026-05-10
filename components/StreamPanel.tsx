@@ -24,6 +24,7 @@ type Props = {
   label: string;
   request: ChatRequestBody | null;
   acceptRate?: number | null;
+  tokensPerDecode?: number | null;
   onComplete?: (result: PanelResult) => void;
 };
 
@@ -53,6 +54,7 @@ export function StreamPanel({
   label,
   request,
   acceptRate,
+  tokensPerDecode,
   onComplete,
 }: Props) {
   const health = useHealth();
@@ -61,6 +63,7 @@ export function StreamPanel({
   const disabled = status === "down";
 
   const [text, setText] = useState("");
+  const [reasoning, setReasoning] = useState("");
   const [ttft, setTtft] = useState<number | null>(null);
   const [tps, setTps] = useState(0);
   const [tokens, setTokens] = useState(0);
@@ -80,6 +83,7 @@ export function StreamPanel({
       signal: controller.signal,
       onProgress: (p) => {
         setText(p.text);
+        setReasoning(p.reasoning);
         setTtft(p.ttftMs);
         setTps(p.tokensPerSec);
         setTokens(p.completionTokens);
@@ -89,6 +93,7 @@ export function StreamPanel({
       .then((result) => {
         if (controller.signal.aborted) return;
         setText(result.text);
+        setReasoning(result.reasoning);
         setTtft(result.ttftMs);
         setTps(result.tokensPerSec);
         setTokens(result.completionTokens);
@@ -108,6 +113,7 @@ export function StreamPanel({
           completedRef.current = true;
           onComplete?.({
             text: "",
+            reasoning: "",
             ttftMs: null,
             totalMs: 0,
             completionTokens: 0,
@@ -150,6 +156,11 @@ export function StreamPanel({
             {acceptRate !== undefined && acceptRate !== null && (
               <Badge>accept {(acceptRate * 100).toFixed(1)}%</Badge>
             )}
+            {tokensPerDecode !== undefined && tokensPerDecode !== null && (
+              <Badge variant="outline" title="tokens accepted per llama_decode() call">
+                tok/dec {tokensPerDecode.toFixed(2)}×
+              </Badge>
+            )}
           </div>
         </div>
         <div className="text-muted-foreground mt-1 grid grid-cols-2 gap-x-4 gap-y-1 font-mono text-xs sm:grid-cols-5">
@@ -173,12 +184,29 @@ export function StreamPanel({
             {error}
           </div>
         ) : (
-          <div className="max-h-[480px] overflow-auto font-mono text-sm whitespace-pre-wrap">
-            {text || (
-              <span className="text-muted-foreground italic">
-                (まだ出力なし)
-              </span>
+          <div className="max-h-[480px] space-y-2 overflow-auto">
+            {reasoning && (
+              <details className="rounded border border-dashed bg-muted/30 p-2 text-xs">
+                <summary className="text-muted-foreground cursor-pointer select-none">
+                  reasoning ({reasoning.length} chars)
+                </summary>
+                <div className="mt-2 font-mono whitespace-pre-wrap opacity-80">
+                  {reasoning}
+                </div>
+              </details>
             )}
+            <div className="font-mono text-sm whitespace-pre-wrap">
+              {text ||
+                (reasoning ? (
+                  <span className="text-muted-foreground italic">
+                    (content 空 — reasoning のみ。max_tokens を増やしてください)
+                  </span>
+                ) : (
+                  <span className="text-muted-foreground italic">
+                    (まだ出力なし)
+                  </span>
+                ))}
+            </div>
           </div>
         )}
       </CardContent>
